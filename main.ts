@@ -16,8 +16,12 @@ import { join } from "node:path";
 const ALARM_BEAT = "My alarm went off, I turned it off,";
 const TALK_BEAT = "and then we had a long talk about my priorities.";
 
+// The beats in order, as one array: the composition is a single join,
+// so no beat can be dropped, duplicated, or reordered by accident.
+const BEATS: readonly string[] = [ALARM_BEAT, TALK_BEAT];
+
 function buildLine(): string {
-  return `${ALARM_BEAT} ${TALK_BEAT}`;
+  return BEATS.join(" ");
 }
 
 // Entry gate: /output/entry.txt must be UTF-8 text of 1 to 120
@@ -53,16 +57,23 @@ function validate(line: string): void {
   if (line !== buildLine()) {
     fail("entry is not exactly the composed beats");
   }
-  const alarmAt = line.indexOf(ALARM_BEAT);
-  const talkAt = line.indexOf(TALK_BEAT);
-  if (alarmAt !== 0 || talkAt <= alarmAt + ALARM_BEAT.length) {
-    fail("entry beats are out of order");
+  // Every beat appears exactly once, in array order, back to back:
+  // walk the line beat by beat so a reordered or repeated beat fails.
+  let cursor = 0;
+  for (const beat of BEATS) {
+    if (!line.startsWith(beat, cursor)) {
+      fail("entry beats are out of order");
+    }
+    cursor += beat.length + 1;
+    if (line.indexOf(beat, cursor) !== -1) {
+      fail("entry repeats a beat");
+    }
   }
-  if (line.indexOf(ALARM_BEAT, alarmAt + 1) !== -1) {
-    fail("entry repeats the alarm beat");
-  }
-  if (line.indexOf(TALK_BEAT, talkAt + 1) !== -1) {
-    fail("entry repeats the talk beat");
+  // Exactly two commas in the whole line, both inside the alarm
+  // beat ("went off," and "turned it off,"). A missing or extra comma
+  // would mean a beat was altered.
+  if (line.split(",").length - 1 !== 2) {
+    fail("entry must contain exactly two commas");
   }
   if (!line.endsWith(".")) {
     fail("entry must end with a period");
